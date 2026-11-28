@@ -438,6 +438,10 @@ ctx.views.register("notes", {
 - 各版本新增：`1.1.0` 授权档位与会话读；`1.2.0` 会话读连接、`dataPath`、app 作用域视图、`models.list`、导航标记、`grants.request`、系统通知；`1.3.0` 会话写动作；`1.4.0` 回答审批与提问、切换权限模式、`sessions.fullAccess`；`1.5.0` 请求次数压缩策略。
 - 宿主侧定版：新增能力或可选字段升 minor；删除或改变含义升 major；只修类型升 patch。新版插件不兼容时，商店显示「需要更新 ZCode」，已装旧版不提示更新，照常运行。
 - 读会话投影的插件在 `protocols` 声明版本（`sessions: 1`、`rows: 4`），对不上时报 `incompatible`。
+- **插件自身版本与宿主 API 版本分开管理。** 插件版本使用 `MAJOR.MINOR.PATCH`：兼容性破坏（配置/数据格式、权限要求、已有行为或支持范围不兼容）升 MAJOR；向后兼容的新能力升 MINOR；兼容性修复、文档与小幅体验修正升 PATCH。`0.x` 仍按同一规则记录，不以“尚未 1.0”为由省略记录。
+- 任何进入市场分发的插件内容变更（代码、清单、UI、README、构建产物或市场展示信息）都必须递增插件版本，并同步 `.zcode-plugin/plugin.json`、`package.json`、`plugins/marketplace.json`。不要重用已发布版本号。
+- 每个插件目录必须维护 `CHANGELOG.md`，每次分发更新新增一条最新版本记录；不得只写“修复若干问题”。记录日期、上一版 → 新版、可核实的提交/tag（没有就注明未打 tag）、新增/变更/修复/移除/破坏性变化、宿主 API 与运行时要求、权限和配置变化、迁移与回滚影响、验证命令及真实结果、未验证项目和已知限制。不得把 mock 测试写成宿主验收。
+- 无法核实的旧版本历史只说明“未追溯/无记录”，不补造日期、提交或功能；新规范从首次可验证的版本开始执行。
 
 ---
 
@@ -511,6 +515,14 @@ node <ZCode>/apps/zcode-cli/packages/cli/dist/zcode.cjs plugins marketplace remo
 - 带扩展的插件只做构建与清单校验，上架前人工验收：从测试市场安装，启用、授权，走主流程，深浅主题、中英文各看一遍。
 - PR 必须声明插件类型与清单 `name`（3.6）。
 
+### 7.4 插件版本升级与记录
+
+1. 先确认这次变更属于 MAJOR、MINOR 还是 PATCH，并在插件 `CHANGELOG.md` 写明影响；涉及默认关闭、权限、用户配置、持久化数据或兼容范围的变化要单独说明。
+2. 同步递增 manifest、`package.json` 和同一个本地/发布市场条目的版本，保留市场名、插件名和来源身份；构建检查应拒绝缺少条目、版本不一致或 changelog 未记录当前版本的状态。
+3. 按第 8 节执行可用的清单、构建产物、类型、入口逻辑和页面检查。日志只写真实执行的命令与结果；未运行的类型检查、宿主联调、授权、真实模型/压缩流程明确标成“未验证”。
+4. 更新当前行为说明与试用提示，确认不会把 mock 验证描述为真实宿主结果；对不兼容设置或迁移给出升级步骤与可执行回滚约束。
+5. 本地测试市场：构建/校验 → 刷新原市场源 → 插件详情点“更新” → 新建任务验收。市场刷新不等于已安装副本更新。
+
 ---
 
 ## 8. 测试与验证
@@ -556,7 +568,7 @@ node <ZCode>/apps/zcode-cli/packages/cli/dist/zcode.cjs plugins marketplace remo
 
 清单与结构
 
-- [ ] 目录名 = 清单 `name`；`version` 在清单、`package.json`、市场条目三处一致且已递增
+- [ ] 目录名 = 清单 `name`；`version` 在清单、`package.json`、市场条目三处一致且已递增；`CHANGELOG.md` 有当前版本的完整记录
 - [ ] 只声明真实存在的组件；所有路径在插件根目录内；用 `${ZCODE_PLUGIN_ROOT}` 等变量定位文件
 - [ ] 插件目录里没有 `node_modules`、密钥、个人数据；`dist/` 已构建且与源码一致
 - [ ] `zcode plugins validate --json` 无诊断
@@ -580,7 +592,7 @@ node <ZCode>/apps/zcode-cli/packages/cli/dist/zcode.cjs plugins marketplace remo
 体验与发布
 
 - [ ] 中英文文案（`title` 映射、`env.locale`）；深浅主题都检查过
-- [ ] README 写明运行时要求（如 Node 版本）、配置项、试用步骤与预期结果
+- [ ] README 写明运行时要求（如 Node 版本）、配置项、试用步骤与预期结果；changelog 记录真实验证结论和未验证项
 - [ ] 上架前从测试市场人工验收；PR 声明插件类型与 `name`
 
 ---
@@ -618,5 +630,5 @@ node <ZCode>/apps/zcode-cli/packages/cli/dist/zcode.cjs plugins marketplace remo
 ## 12. 调研中发现的问题
 
 - `pnpm --filter @zcode-dev/plugin-api build` 在当前工作区失败：`packages/shared/src/zcode-protocol-v4/native-compaction.ts(102,51)` 报 `Cannot find name 'ownerCompactionPolicyRegistrationSchema'`。该文件是未提交的新文件。所以本示例的类型检查改用 `tsconfig` 的 `paths` 指向源码，没有用打包后的类型包。
-- `plugins/save-xingchi-100` 的视图与插槽图标 `shield-check` 不在宿主白名单里，界面上会显示通用插件图标。
+- `plugins/save-xingchi-100` 的视图与插槽原使用 `shield-check`，该图标不在宿主白名单；已在 `0.1.2` 改为支持的 `activity`。
 - `@zcode-dev/plugin-api` 在 npm 上不存在（`npm view` 返回 404）。仓库外的插件目前只能按 ZCode 源码做类型检查。

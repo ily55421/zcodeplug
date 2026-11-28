@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Save Xingchi 100</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px;
+        line-height: 1.6;
+        font-family: var(--font-sans, system-ui, sans-serif);
+        color: var(--color-text-primary, var(--color-foreground, CanvasText));
+        background: var(--color-background-primary, var(--color-background, Canvas));
+      }
+      .text-ui-base {
+        font-size: var(--font-text-md-size, var(--ui-font-size, inherit));
+      }
+      .text-ui-lg {
+        font-size: var(--font-heading-sm-size, var(--font-text-lg-size, inherit));
+      }
+      .text-ui-caption {
+        font-size: var(--font-text-sm-size, inherit);
+      }
+      main {
+        max-width: 680px;
+        margin: 0 auto;
+      }
+      header,
+      .actions,
+      .status-line {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        margin-bottom: 20px;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1,
+      h2 {
+        font-weight: 600;
+      }
+      .muted {
+        color: var(--color-text-secondary, var(--color-foreground-subtle, GrayText));
+      }
+      section {
+        border-top: 1px solid var(--color-border-primary, var(--color-border, ButtonBorder));
+        padding: 18px 0;
+      }
+      .status-line {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        margin: 10px 0 8px;
+      }
+      .badge {
+        display: inline-flex;
+        border: 1px solid var(--color-border-primary, var(--color-border, ButtonBorder));
+        border-radius: 6px;
+        padding: 2px 8px;
+      }
+      #count {
+        font-variant-numeric: tabular-nums;
+      }
+      progress {
+        display: block;
+        width: 100%;
+        height: 8px;
+        margin: 12px 0;
+        accent-color: var(--color-brand, var(--color-text-primary, currentColor));
+      }
+      dl {
+        display: grid;
+        grid-template-columns: minmax(100px, 1fr) minmax(0, 2fr);
+        gap: 8px 18px;
+        margin: 12px 0 0;
+      }
+      dt {
+        color: var(--color-text-secondary, var(--color-foreground-subtle, GrayText));
+      }
+      dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+      #reason,
+      #guidance {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      #guidance {
+        margin-top: 8px;
+      }
+      .actions {
+        margin-top: 14px;
+        flex-wrap: wrap;
+      }
+      button {
+        font: inherit;
+        line-height: 1.5;
+        cursor: pointer;
+        padding: 6px 12px;
+        border-radius: 6px;
+        border: 1px solid var(--color-border-primary, var(--color-border, ButtonBorder));
+        background: var(--color-background-secondary, var(--color-surface, ButtonFace));
+        color: inherit;
+      }
+      button:hover {
+        background: var(--color-background-tertiary, var(--color-surface-hover, ButtonFace));
+      }
+      button:focus-visible {
+        outline: 2px solid var(--color-border-focus, var(--color-brand, Highlight));
+        outline-offset: 3px;
+      }
+      button:disabled {
+        cursor: wait;
+        opacity: 0.6;
+      }
+      ol {
+        padding-inline-start: 20px;
+        margin: 10px 0;
+      }
+      li + li {
+        margin-top: 6px;
+      }
+      details {
+        margin-top: 14px;
+      }
+      summary {
+        cursor: pointer;
+      }
+      .model {
+        padding: 8px 0;
+        border-bottom: 1px solid var(--color-border-primary, var(--color-border, ButtonBorder));
+        overflow-wrap: anywhere;
+      }
+      .model code {
+        display: block;
+        font-family: var(--font-mono, ui-monospace, monospace);
+      }
+      #message {
+        min-height: 1.6em;
+        margin-top: 10px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 420px) {
+        body {
+          padding: 14px;
+        }
+        dl {
+          grid-template-columns: 1fr;
+          gap: 3px;
+        }
+        dd {
+          margin-bottom: 9px;
+        }
+      }
+    </style>
+  </head>
+  <body class="text-ui-base">
+    <main>
+      <header>
+        <div>
+          <h1 class="text-ui-lg">Save Xingchi 100</h1>
+          <p id="subtitle" class="muted text-ui-caption">ZCode · Responses</p>
+        </div>
+        <span id="version" class="muted text-ui-caption"></span>
+      </header>
+      <section aria-labelledby="status-title">
+        <h2 id="status-title" class="text-ui-lg"></h2>
+        <div class="status-line">
+          <span id="phase" class="badge" role="status" aria-live="polite"></span
+          ><strong id="count"></strong>
+        </div>
+        <progress id="progress" max="100" value="0" hidden></progress>
+        <p id="local-note" class="muted text-ui-caption"></p>
+        <p id="reason"></p>
+        <p id="guidance"></p>
+        <dl id="facts"></dl>
+      </section>
+      <section aria-labelledby="setup-title">
+        <h2 id="setup-title" class="text-ui-lg"></h2>
+        <ol id="steps"></ol>
+        <div class="actions">
+          <button id="authorize" type="button"></button>
+          <button id="refresh" type="button"></button>
+        </div>
+        <p id="message" class="muted text-ui-caption" role="status" aria-live="polite"></p>
+        <details>
+          <summary id="models-title"></summary>
+          <div id="models"></div>
+        </details>
+      </section>
+      <section>
+        <p id="boundary-note" class="muted text-ui-caption"></p>
+      </section>
+    </main>
+    <script>
+      const host = window.zcode;
+      let stateUri;
+      let latest;
+      let refreshing = false;
+      let pending = false;
+      const byId = (id) => document.getElementById(id);
+      const choose = (zh, en) => (latest?.locale?.startsWith("zh") ? zh : en);
+      const setText = (id, value) => {
+        byId(id).textContent = value;
+      };
+      const formatError = (error) =>
+        error ? `${error.reason ?? error.message ?? ""}\n${error.code ?? "unknown-error"}` : "";
+
+      function styles() {
+        for (const [name, value] of Object.entries(host.hostContext?.styles?.variables ?? {})) {
+          if (name.startsWith("--") && typeof value === "string")
+            document.documentElement.style.setProperty(name, value);
+        }
+        document.documentElement.style.colorScheme = host.theme === "dark" ? "dark" : "light";
+      }
+
+      function guidance(data) {
+        if (data.workbenchError)
+          return choose(
+            "读取会话列表失败。现有会话状态可能已过期；请启动或连接会话后重试同步。",
+            "Unable to read the session list. Existing session state may be stale; start or attach a session and retry sync.",
+          );
+        const permission =
+          data.policyError?.kind === "permission" || data.statusError?.kind === "permission";
+        if (permission)
+          return choose(
+            "访问权限不足。点击“授予会话访问权限”，然后重试同步。",
+            "Access is missing. Select “Grant session access”, then retry sync.",
+          );
+        if (data.policyError?.code === "configured-model-missing")
+          return choose(
+            "模型列表已读取但配置 ID 不存在。修正主模型或摘要模型 ID 后重试同步。",
+            "The model list was read but a configured ID is missing. Correct the main or summary model ID and retry sync.",
+          );
+        if (data.policyError?.code === "invalid-configuration")
+          return choose(
+            "补全模型 ID，并确认协议为 responses 或 chat-completions、1 ≤ 阈值 < 限制 ≤ 100，然后重试。",
+            "Complete the model IDs, use responses or chat-completions, keep 1 ≤ trigger < limit ≤ 100, then retry.",
+          );
+        if (data.statusError?.code === "status-unavailable")
+          return choose(
+            "当前没有可用的运行中 CLI，或宿主不支持压缩状态。启动或连接受支持的会话后重试。",
+            "No running CLI is available, or compaction status is unsupported. Start or attach a supported session and retry.",
+          );
+        if (data.modelListWarning)
+          return choose(
+            "模型列表不可用，但配置 ID 仍用于注册。列表恢复后点击“重试同步”重新校验。",
+            "The model list is unavailable, but configured IDs are still being registered. Retry sync after it recovers.",
+          );
+        if (data.statusStale)
+          return choose(
+            "当前显示的是缓存信息，不是最新计数。检查授权、模型和宿主状态后点击“重试同步”。",
+            "Cached information is shown, not a current count. Check access, models and host status, then retry sync.",
+          );
+        return "";
+      }
+
+      function render(data) {
+        latest = data;
+        const settings = data.settings ?? {};
+        const status = data.status;
+        const stale = data.statusStale === true;
+        const threshold = status?.threshold ?? settings.threshold ?? 90;
+        const limit = status?.limit ?? settings.limit ?? 100;
+        const count = status?.count ?? 0;
+        const configuredProtocol = data.configuredProtocol ?? settings.protocol ?? "responses";
+        const actualProtocol = data.effectiveProtocol ?? null;
+        const actualProtocolId = data.effectiveProtocolId ?? status?.protocol ?? null;
+        document.documentElement.lang = data.locale ?? "en-US";
+        setText("version", `v${data.version}`);
+        setText(
+          "subtitle",
+          choose(
+            `ZCode 原生压缩 · ${configuredProtocol}`,
+            `ZCode native compaction · ${configuredProtocol}`,
+          ),
+        );
+        setText("status-title", choose("轮数保护状态", "Request guard status"));
+        setText("phase", data.label);
+        setText(
+          "count",
+          status && data.enabled
+            ? stale
+              ? choose(
+                  `缓存计数（已过期） ${count} / ${limit}`,
+                  `Cached count (stale) ${count} / ${limit}`,
+                )
+              : `${count} / ${limit}`
+            : "—",
+        );
+        byId("progress").hidden = !status || !data.enabled || stale;
+        byId("progress").max = limit;
+        byId("progress").value = Math.min(count, limit);
+        byId("progress").setAttribute("aria-label", choose("本地请求计数", "Local request count"));
+        setText(
+          "local-note",
+          stale
+            ? choose(
+                "策略或状态读取失败，以下计数只是缓存值，不能作为当前轮数。进度条已隐藏。",
+                "Policy or status loading failed. The count is cached, not current, and the progress bar is hidden.",
+              )
+            : choose(
+                "这是当前压缩段内的本地主链请求计数，包含工具续轮；不等于用户消息数，也不是服务商剩余额度。",
+                "Local main-chain requests in the current compaction segment, including tool continuations. This is neither the user message count nor a provider quota reading.",
+              ),
+        );
+        setText("reason", status?.reason ?? "");
+        setText("guidance", guidance(data));
+        const unset = choose("未配置", "Not configured");
+        const actualProtocolLabel = actualProtocol
+          ? `${actualProtocol}${actualProtocolId ? ` (${actualProtocolId})` : ""}${stale ? choose("（缓存）", " (cached)") : ""}`
+          : choose("尚无状态", "No status yet");
+        const rows = [
+          [
+            choose("会话", "Session"),
+            data.sessionId ?? choose("打开一个会话以查看计数", "Open a session to see its count"),
+          ],
+          [choose("配置要求的协议", "Required protocol"), configuredProtocol],
+          [choose("实际适配器协议", "Actual adapter protocol"), actualProtocolLabel],
+          [
+            choose("主模型", "Main model"),
+            settings.providerId && settings.modelId
+              ? `${settings.providerId}\n${settings.modelId}`
+              : unset,
+          ],
+          [
+            choose("摘要模型", "Summary model"),
+            settings.compactProviderId && settings.compactModelId
+              ? `${settings.compactProviderId}\n${settings.compactModelId}`
+              : unset,
+          ],
+          [choose("触发阈值 / 限制", "Trigger / limit"), `${threshold} / ${limit}`],
+        ];
+        for (const [label, error] of [
+          [choose("策略错误", "Policy error"), data.policyError],
+          [choose("状态错误", "Status error"), data.statusError],
+          [choose("会话列表错误", "Session list error"), data.workbenchError],
+          [choose("模型列表警告", "Model list warning"), data.modelListWarning],
+        ]) {
+          if (error) rows.push([label, formatError(error)]);
+        }
+        byId("facts").replaceChildren(
+          ...rows.flatMap(([label, value]) => {
+            const term = document.createElement("dt");
+            term.textContent = label;
+            const description = document.createElement("dd");
+            description.textContent = value;
+            return [term, description];
+          }),
+        );
+        setText("setup-title", choose("配置与授权", "Configuration and access"));
+        const steps = choose(
+          [
+            "在 设置 → 插件 → Save Xingchi 100 的选项中填写主模型与摘要模型的供应商 ID 和完整模型 ID。",
+            "客户端保持 zcode；协议选择 responses（默认）或 chat-completions。阈值默认 90，限制默认 100；必须满足 1 ≤ 阈值 < 限制 ≤ 100。",
+            "确认模型有效后开启自动轮数保护，再点击下方按钮授予会话读写权限。保存后策略在下一个安全请求边界生效。",
+          ],
+          [
+            "In Settings → Plugins → Save Xingchi 100 options, enter the exact provider IDs and full model IDs for the main and summary models.",
+            "Keep client zcode; choose responses (default) or chat-completions. Defaults are trigger 90 and limit 100; require 1 ≤ trigger < limit ≤ 100.",
+            "Enable automatic request guard after configuring the models, then grant session access below. Saved settings take effect at the next safe request boundary.",
+          ],
+        );
+        byId("steps").replaceChildren(
+          ...steps.map((step) => {
+            const item = document.createElement("li");
+            item.textContent = step;
+            return item;
+          }),
+        );
+        const needsGrant =
+          data.policyError?.kind === "permission" || data.statusError?.kind === "permission";
+        setText(
+          "authorize",
+          needsGrant
+            ? choose("授予权限并重试", "Grant access and retry")
+            : choose("授予会话访问权限", "Grant session access"),
+        );
+        setText("refresh", choose("重试同步", "Retry sync"));
+        setText(
+          "models-title",
+          choose("查看已配置模型的精确 ID", "Show exact configured model IDs"),
+        );
+        const list = data.models ?? [];
+        byId("models").replaceChildren(
+          ...list.map((model) => {
+            const item = document.createElement("div");
+            item.className = "model";
+            const name = document.createElement("span");
+            name.textContent = model.providerName;
+            const provider = document.createElement("code");
+            provider.textContent = `providerId: ${model.providerId}`;
+            const id = document.createElement("code");
+            id.textContent = `modelId: ${model.modelId}`;
+            item.append(name, provider, id);
+            return item;
+          }),
+        );
+        if (!list.length)
+          byId("models").textContent = data.modelListWarning
+            ? formatError(data.modelListWarning)
+            : choose(
+                "开启并同步后读取已配置模型列表。",
+                "Enable and sync to read configured models.",
+              );
+        setText(
+          "boundary-note",
+          choose(
+            "默认关闭。只有客户端、配置协议和完整主模型 ID 同时匹配才执行。原生压缩仅借用摘要模型，不修改主模型；压缩失败或跳过不会清零。此插件不调用 Codex，也不保证服务商会因摘要而重置额度。",
+            "Disabled by default. The client, configured protocol and exact main model must match. Native compaction borrows the summary model without changing the main model. Failure or a skipped compact does not reset the counter. This plugin does not call Codex or guarantee a provider quota reset.",
+          ),
+        );
+        document.body.dataset.ready = "true";
+      }
+
+      async function refresh() {
+        pending = true;
+        if (refreshing) return;
+        refreshing = true;
+        try {
+          while (pending) {
+            pending = false;
+            const result = await host.callTool("state", {});
+            render(result.structuredContent ?? {});
+          }
+        } catch {
+          setText(
+            "message",
+            choose("读取状态失败，请重新同步。", "Unable to read status. Retry sync."),
+          );
+        } finally {
+          refreshing = false;
+        }
+      }
+
+      async function action(name) {
+        byId("authorize").disabled = true;
+        byId("refresh").disabled = true;
+        setText("message", choose("等待宿主响应…", "Waiting for the host…"));
+        try {
+          const result = await host.callTool(name, {});
+          if (result.isError) throw new Error("host-action-failed");
+          const data = result.structuredContent ?? {};
+          render(data);
+          setText(
+            "message",
+            data.statusStale || data.policyError || data.statusError
+              ? choose(
+                  "同步已完成，但有诊断信息，请查看上方说明。",
+                  "Sync completed with diagnostics. Review the details above.",
+                )
+              : choose("已读取最新状态。", "Latest status loaded."),
+          );
+        } catch {
+          setText(
+            "message",
+            choose(
+              "操作未完成。请确认授权、模型配置及宿主版本。",
+              "Action incomplete. Check access, model configuration and host version.",
+            ),
+          );
+        } finally {
+          byId("authorize").disabled = false;
+          byId("refresh").disabled = false;
+        }
+      }
+
+      byId("authorize").addEventListener("click", () => void action("authorize"));
+      byId("refresh").addEventListener("click", () => void action("refresh"));
+      if (host) {
+        host.subscribe(styles);
+        host.onResourceUpdated((uri) => {
+          if (uri === stateUri) void refresh();
+        });
+        host
+          .ready()
+          .then(async () => {
+            styles();
+            const resources = await host.listResources();
+            stateUri = resources.resources.find((resource) => resource.uri.endsWith("/state"))?.uri;
+            if (stateUri) await host.subscribeResource(stateUri);
+            await refresh();
+          })
+          .catch(() => setText("message", "ZCode host unavailable / 宿主不可用"));
+      } else {
+        setText("phase", "请在 ZCode 插件面板打开 / Open in ZCode");
+      }
+    </script>
+  </body>
+</html>

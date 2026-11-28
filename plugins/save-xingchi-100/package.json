@@ -1,0 +1,21 @@
+{
+  "name": "save-xingchi-100",
+  "version": "0.1.2",
+  "private": true,
+  "description": "ZCode native compaction guard for local Responses and Chat Completions request counts.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "node typecheck.mjs",
+    "test": "node ../../save-xingchi-100-smoke.mjs",
+    "validate": "node build.mjs --check"
+  },
+  "devDependencies": {
+    "@zcode-dev/plugin-api": "1.5.0",
+    "typescript": "6.0.2"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

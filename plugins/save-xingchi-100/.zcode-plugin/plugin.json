@@ -1,0 +1,93 @@
+{
+  "name": "save-xingchi-100",
+  "version": "0.1.2",
+  "description": "Guard ZCode Responses and Chat Completions sessions with local request-count compaction and a dedicated summary model. Disabled by default.",
+  "extension": {
+    "engines": { "zcode": "^1.5.0" },
+    "main": "./dist/extension.js",
+    "activationEvents": ["onAvailable"],
+    "grants": ["sessions.write"],
+    "contributes": {
+      "commands": [
+        {
+          "id": "open-status",
+          "title": { "zh-CN": "查看轮数保护", "en-US": "Show request guard" }
+        }
+      ],
+      "views": [
+        {
+          "id": "status",
+          "title": { "zh-CN": "轮数保护", "en-US": "Request guard" },
+          "icon": "activity"
+        }
+      ]
+    }
+  },
+  "slots": {
+    "composer.status": [
+      {
+        "id": "guard-status",
+        "title": { "zh-CN": "轮数保护", "en-US": "Request guard" },
+        "icon": "activity",
+        "target": { "command": "open-status" }
+      }
+    ],
+    "sidePane.launcher": [{ "id": "open-guard", "target": { "view": "status" } }]
+  },
+  "userConfig": {
+    "enabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "自动轮数保护 / Automatic request guard",
+      "description": "默认关闭。配置完整并授予会话读写权限后才生效。Disabled until configured and granted session access."
+    },
+    "client": {
+      "type": "string",
+      "default": "zcode",
+      "title": "客户端 / Client",
+      "description": "首版仅支持 zcode。Only zcode is supported."
+    },
+    "protocol": {
+      "type": "string",
+      "default": "responses",
+      "title": "协议 / Protocol",
+      "description": "匹配实际 Responses 或 OpenAI Chat Completions 适配器。Matches the actual Responses or OpenAI Chat Completions adapter."
+    },
+    "providerId": {
+      "type": "string",
+      "default": "",
+      "title": "主模型供应商 ID / Main provider ID",
+      "description": "填写已配置供应商的精确 ID，不是显示名。Exact configured provider ID, not its display name."
+    },
+    "modelId": {
+      "type": "string",
+      "default": "",
+      "title": "主模型完整 ID / Full main model ID",
+      "description": "保留完整 ID，包括其中的 /。Use the complete ID, including any /."
+    },
+    "compactProviderId": {
+      "type": "string",
+      "default": "",
+      "title": "摘要供应商 ID / Summary provider ID",
+      "description": "只用于原生摘要，不更改会话主模型。Used for summarization without changing the main model."
+    },
+    "compactModelId": {
+      "type": "string",
+      "default": "",
+      "title": "摘要模型完整 ID / Full summary model ID",
+      "description": "必须是已配置且上下文容量足够的模型。Must be configured with enough context capacity."
+    },
+    "threshold": {
+      "type": "number",
+      "default": 90,
+      "title": "提前触发轮数 / Trigger count",
+      "description": "整数，至少 1 且小于限制。Integer, at least 1 and below the limit."
+    },
+    "limit": {
+      "type": "number",
+      "default": 100,
+      "title": "本地轮数限制 / Local request limit",
+      "description": "整数，不超过 100。是本地保护阈值，不是服务商剩余额度。Integer up to 100; not a provider quota reading."
+    }
+  }
+}
