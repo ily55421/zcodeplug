@@ -42,13 +42,13 @@
     {
       "name": "session-statistics-footer",
       "source": "./session-statistics-footer",
-      "version": "0.1.0",
-      "description": "Show session Token usage, turns, tool calls, elapsed time, generation speed and context usage.",
+      "version": "0.3.0",
+      "description": "Compact session usage footer with a live detail panel, exact token counts and explicit measurement coverage.",
       "displayName": "Session Statistics Footer",
       "displayName_i18n": { "zh-CN": "会话统计底栏", "en-US": "Session Statistics Footer" },
       "description_i18n": {
-        "zh-CN": "在对话底部显示轮次、步数、Token、生成速度、工具调用、耗时和上下文占用。",
-        "en-US": "Show turns, steps, Token usage, generation speed, tool calls, elapsed time and context usage below the conversation."
+        "zh-CN": "底栏摘要与可点击统计明细：精确 Token、上下文余量、速度、工时及工具用量，明确区分估算和缺失数据。",
+        "en-US": "Click the compact footer for live token, context, speed, timing and tool statistics with explicit data coverage."
       },
       "category": "developer-tools",
       "keywords": ["session", "statistics", "tokens", "context", "footer"],

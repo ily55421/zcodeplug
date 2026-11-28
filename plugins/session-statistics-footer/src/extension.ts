@@ -4,6 +4,7 @@ import type {
   ExtensionContext,
   ExtensionModule,
   GenerationMetrics,
+  ViewInstance,
   WorkbenchSession,
 } from "@zcode-dev/plugin-api";
 import type {
@@ -11,7 +12,7 @@ import type {
   SessionRow,
   SessionRowsEvent,
 } from "@zcode-dev/plugin-api/sessions";
-import type { TurnHeaderRow } from "@zcode-dev/plugin-api/protocol-v4";
+import { latestTurnHeaders, statisticsSnapshot, STATE_URI } from "./statistics.js";
 
 type TokenUsage = ExtensionCapabilityOutput<"sessions.getTokenUsage"> | null;
 type ContextUsage = NonNullable<ExtensionCapabilityOutput<"context.get">> | null;
@@ -19,8 +20,8 @@ type ContextUsage = NonNullable<ExtensionCapabilityOutput<"context.get">> | null
 const FOOTER_ITEM_ID = "session-statistics";
 const ROW_PAGE_LIMIT = 200;
 const READ_ROWS_MAX_PAGES = 100_000;
-const SLOT_TEXT_LIMIT = 160;
-const SLOT_TOOLTIP_LIMIT = 200;
+
+type RowsStatus = "loading" | "unavailable";
 
 type SessionStats = {
   workbench: WorkbenchSession;
@@ -29,15 +30,20 @@ type SessionStats = {
   logEpoch: string | null;
   revision: number;
   rebuildId: number;
+  rowsSubscriptionId: number;
   tokenRequestId: number;
   contextRequestId: number;
   tokenUsage: TokenUsage;
   contextUsage: ContextUsage;
   rowsSnapshotReady: boolean;
-  lastRowsChangedAt: number;
+  rowsStatus: RowsStatus;
   lastAccurateTps: number | null;
   streamingTps: number | null;
   rowsSubscription: Disposable | null;
+  metricsTurnId: string | null;
+  lastGeneration: GenerationMetrics | null;
+  tokenRefreshing: boolean;
+  tokenRefreshQueued: boolean;
 };
 
 let shutdown: (() => void) | null = null;
@@ -56,124 +62,24 @@ function sanitizeErrorCode(error: unknown): string | undefined {
   return typeof code === "string" && /^[a-zA-Z0-9._:-]{1,80}$/.test(code) ? code : undefined;
 }
 
-function toTimestamp(value: number | undefined): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-function latestTurnHeaders(rows: Iterable<SessionRow>): TurnHeaderRow[] {
-  const headers = new Map<string, TurnHeaderRow>();
-  for (const row of rows) {
-    if (row.kind === "turnHeader") headers.set(row.turnId, row);
-  }
-  return [...headers.values()];
-}
-
 function hasRunningTurn(state: SessionStats): boolean {
   return latestTurnHeaders(state.rows.values()).some((row) => row.state === "running");
 }
 
-function summarizeRows(state: SessionStats, now: number) {
-  const headers = latestTurnHeaders(state.rows.values());
-  const turnIds = new Set(headers.map((row) => row.turnId));
-  const toolCallIds = new Set<string>();
-  for (const row of state.rows.values()) {
-    if (row.kind === "toolCall" && row.toolCallId) toolCallIds.add(row.toolCallId);
+function footerStatusValue(status: RowsStatus, locale: string): { text: string; tooltip: string } {
+  if (locale.startsWith("zh")) {
+      return status === "loading"
+      ? { text: "统计加载中…", tooltip: "正在读取并汇总会话历史。" }
+      : { text: "统计暂不可用 · 点击刷新", tooltip: "会话统计不可用；点击重试读取历史并恢复订阅。" };
+
   }
-
-  const totalMs = headers.reduce((total, row) => {
-    if (row.state === "running") {
-      const startedAt = toTimestamp(row.startedAt) ?? now;
-      const liveElapsed = Math.max(0, now - startedAt);
-      const sinceLastRow = Math.max(0, now - state.lastRowsChangedAt);
-      return total + Math.max(row.activeMs ?? 0, liveElapsed, (row.activeMs ?? 0) + sinceLastRow);
-    }
-    if (row.activeMs !== undefined) return total + Math.max(0, row.activeMs);
-    const startedAt = toTimestamp(row.startedAt);
-    const endedAt = toTimestamp(row.endedAt);
-    return total + (startedAt !== null && endedAt !== null ? Math.max(0, endedAt - startedAt) : 0);
-  }, 0);
-
-  return {
-    turns: turnIds.size,
-    tools: toolCallIds.size,
-    steps: turnIds.size + toolCallIds.size,
-    totalMs,
-    running: headers.some((row) => row.state === "running"),
-  };
-}
-
-function compactNumber(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(value);
-}
-
-function numberText(value: number, locale: string, maximumFractionDigits = 0): string {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits }).format(value);
-}
-
-function durationText(milliseconds: number, locale: string): string {
-  const seconds = Math.floor(Math.max(0, milliseconds) / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const remainder = String(seconds % 60).padStart(2, "0");
-  if (locale.startsWith("zh")) return minutes > 0 ? `${minutes}分${remainder}秒` : `${seconds}秒`;
-  return minutes > 0 ? `${minutes}m ${remainder}s` : `${seconds}s`;
-}
-
-function limited(value: string, maximum: number): string {
-  return value.length > maximum ? value.slice(0, maximum) : value;
+    return status === "loading"
+      ? { text: "Loading session stats…", tooltip: "Reading and summarizing session history." }
+      : { text: "Stats unavailable · refresh", tooltip: "Session stats unavailable. Click to retry history and subscription." };
 }
 
 function clearFooter(ctx: ExtensionContext, sessionId: string): void {
   ctx.slots.update(FOOTER_ITEM_ID, { text: null, tooltip: null, visible: null }, { sessionId });
-}
-
-function footerValue(
-  state: SessionStats,
-  now: number,
-  locale: string,
-): { text: string; tooltip: string } {
-  const rows = summarizeRows(state, now);
-  const usage = state.tokenUsage;
-  const composition = state.contextUsage;
-  const usedContextTokens = composition
-    ? (composition.providerContextTokens ?? composition.estimatedTokens)
-    : null;
-  const contextWindow = composition?.model.contextWindow ?? null;
-  const contextPercent =
-    usedContextTokens !== null && contextWindow !== null && contextWindow > 0
-      ? Math.round((usedContextTokens / contextWindow) * 100)
-      : null;
-  const cacheBasis = usage ? usage.inputTokens + usage.cacheReadTokens : 0;
-  const cachePercent =
-    usage && cacheBasis > 0 ? Math.round((usage.cacheReadTokens / cacheBasis) * 100) : null;
-  const tps = rows.running ? (state.streamingTps ?? state.lastAccurateTps) : state.lastAccurateTps;
-  const text = [
-    `↻ ${numberText(rows.turns, locale)}`,
-    `≡ ${numberText(rows.steps, locale)}`,
-    `${usage ? compactNumber(usage.totalTokens, locale) : "—"} tok`,
-    `${tps === null ? "—" : numberText(tps, locale, 1)} tok/s`,
-    `${numberText(rows.tools, locale)} ${locale.startsWith("zh") ? "工具" : "tools"}`,
-    durationText(rows.totalMs, locale),
-    `${contextPercent === null ? "—" : `${contextPercent}%`} ctx`,
-  ].join(" · ");
-
-  const tokenDetail = usage
-    ? `in ${compactNumber(usage.inputTokens, locale)} / out ${compactNumber(usage.outputTokens, locale)} / reason ${compactNumber(usage.reasoningTokens, locale)} / cache R${compactNumber(usage.cacheReadTokens, locale)} W${compactNumber(usage.cacheCreationTokens, locale)}${cachePercent === null ? "" : ` (${cachePercent}%)`}`
-    : locale.startsWith("zh")
-      ? "Token：当前版本或来源不提供"
-      : "Token usage unavailable for this version or source";
-  const contextDetail = composition
-    ? `ctx ${usedContextTokens === null ? "—" : compactNumber(usedContextTokens, locale)}/${contextWindow === null ? "—" : compactNumber(contextWindow, locale)} (${contextPercent === null ? "—" : `${contextPercent}%`}; ${composition.providerContextTokens === undefined ? "estimate" : "provider"})`
-    : locale.startsWith("zh")
-      ? "上下文：当前版本或来源不提供"
-      : "Context unavailable for this version or source";
-  const timingDetail = locale.startsWith("zh")
-    ? "总耗时优先使用 turnHeader.activeMs；运行中当前轮次用本地时钟补齐"
-    : "Duration prefers turnHeader.activeMs; the live turn is supplemented by the local clock";
-  const tooltip = [tokenDetail, contextDetail, timingDetail].join(" · ");
-  return { text: limited(text, SLOT_TEXT_LIMIT), tooltip: limited(tooltip, SLOT_TOOLTIP_LIMIT) };
 }
 
 async function readAllRows(
@@ -194,38 +100,49 @@ async function readAllRows(
     const page: SessionReadRowsResult = await ctx.sessions.readRows(input);
     if (!isValid() || page.logEpoch !== expectedLogEpoch) return null;
     for (const row of page.rows) rows.set(row.rowId, row);
-    if (!page.hasMore || page.rows.length === 0) return rows;
+    if (!page.hasMore) return rows;
+    if (page.rows.length === 0) throw new Error("Empty partial history page");
 
     const nextBeforeRowId = page.rows[0]?.rowId;
     if (
       nextBeforeRowId === undefined ||
       (beforeRowId !== undefined && nextBeforeRowId >= beforeRowId)
     ) {
-      return rows;
+      throw new Error("History cursor did not advance");
     }
     beforeRowId = nextBeforeRowId;
   }
-  return rows;
+  throw new Error("History pagination limit exceeded");
 }
 
 export async function activate(ctx: ExtensionContext): Promise<void> {
   let alive = true;
   let locale = "en-US";
   let workbenchEventCount = 0;
-  let timer: number | null = null;
+  let timer: ReturnType<typeof setInterval> | null = null;
   let timerSessionId: string | null = null;
   const sessions = new Map<string, SessionStats>();
   const disposables: Disposable[] = [];
+  const views = new Set<ViewInstance>();
 
   const isCurrentState = (state: SessionStats) => isCurrent(alive, state, sessions);
 
   function publish(state: SessionStats, now = Date.now()): void {
-    if (!isCurrentState(state) || !state.rowsSnapshotReady) return;
-    const value = footerValue(state, now, locale);
+    if (!isCurrentState(state)) return;
+    const scope = { sessionId: state.workbench.sessionId };
+    for (const view of views) {
+      if (view.sessionId === state.workbench.sessionId) view.notify(STATE_URI);
+    }
+    if (!state.rowsSnapshotReady) {
+      const value = footerStatusValue(state.rowsStatus, locale);
+      ctx.slots.update(FOOTER_ITEM_ID, { ...value, visible: true }, scope);
+      return;
+    }
+    const value = statisticsSnapshot(state, state.workbench.sessionId, "ready", locale, now).footer;
     ctx.slots.update(
       FOOTER_ITEM_ID,
       { text: value.text, tooltip: value.tooltip, visible: true },
-      { sessionId: state.workbench.sessionId },
+      scope,
     );
   }
 
@@ -260,6 +177,11 @@ export async function activate(ctx: ExtensionContext): Promise<void> {
   }
 
   function refreshTokenUsage(state: SessionStats): void {
+    if (state.tokenRefreshing) {
+      state.tokenRefreshQueued = true;
+      return;
+    }
+    state.tokenRefreshing = true;
     const requestId = ++state.tokenRequestId;
     void ctx.sessions
       .getTokenUsage({ sessionId: state.workbench.sessionId })
@@ -272,6 +194,14 @@ export async function activate(ctx: ExtensionContext): Promise<void> {
         if (!isCurrentState(state) || state.tokenRequestId !== requestId) return;
         state.tokenUsage = null;
         publish(state);
+      })
+      .finally(() => {
+        if (!isCurrentState(state) || state.tokenRequestId !== requestId) return;
+        state.tokenRefreshing = false;
+        if (state.tokenRefreshQueued) {
+          state.tokenRefreshQueued = false;
+          refreshTokenUsage(state);
+        }
       });
   }
 
@@ -293,21 +223,31 @@ export async function activate(ctx: ExtensionContext): Promise<void> {
 
   function rebuildHistory(state: SessionStats): void {
     const rebuildId = ++state.rebuildId;
-    const pending = new Map<number, SessionRow>();
-    state.pendingUpserts = pending;
     const logEpoch = state.logEpoch;
     if (!logEpoch) return;
+    const pending = new Map<number, SessionRow>();
+    state.pendingUpserts = pending;
+    state.rowsSnapshotReady = false;
+    state.rowsStatus = "loading";
+    publish(state);
     const isValid = () =>
       isCurrentState(state) && state.rebuildId === rebuildId && state.logEpoch === logEpoch;
 
     void readAllRows(ctx, state.workbench.sessionId, logEpoch, isValid)
       .then((rows) => {
-        if (!rows || !isValid() || state.pendingUpserts !== pending) return;
+        if (!isValid() || state.pendingUpserts !== pending) return;
+        if (!rows) {
+          state.pendingUpserts = null;
+          state.rowsSnapshotReady = false;
+          state.rowsStatus = "unavailable";
+          publish(state);
+          syncTimer();
+          return;
+        }
         for (const [rowId, row] of pending) rows.set(rowId, row);
         state.rows = rows;
         state.pendingUpserts = null;
         state.rowsSnapshotReady = true;
-        state.lastRowsChangedAt = Date.now();
         publish(state);
         syncTimer();
       })
@@ -315,7 +255,8 @@ export async function activate(ctx: ExtensionContext): Promise<void> {
         if (!isValid() || state.pendingUpserts !== pending) return;
         state.pendingUpserts = null;
         state.rowsSnapshotReady = false;
-        clearFooter(ctx, state.workbench.sessionId);
+        state.rowsStatus = "unavailable";
+        publish(state);
         ctx.log.warn("session statistics rows refresh failed", {
           code: sanitizeErrorCode(error) ?? "unavailable",
         });
@@ -323,14 +264,70 @@ export async function activate(ctx: ExtensionContext): Promise<void> {
       });
   }
 
+  function subscribeRows(state: SessionStats): boolean {
+    if (state.rowsSubscription) return true;
+    const subscriptionId = ++state.rowsSubscriptionId;
+    let ended = false;
+    let subscription: Disposable | null = null;
+
+    try {
+      subscription = ctx.sessions.onDidChangeRows(
+        { sessionId: state.workbench.sessionId },
+        (event) => {
+          if (state.rowsSubscriptionId === subscriptionId) applyRowsEvent(state, event);
+        },
+        (error) => {
+          if (!isCurrentState(state) || state.rowsSubscriptionId !== subscriptionId) return;
+          ended = true;
+          const endedSubscription = state.rowsSubscription;
+          state.rowsSubscription = null;
+          state.rowsSubscriptionId += 1;
+          endedSubscription?.dispose();
+          state.rebuildId += 1;
+          state.pendingUpserts = null;
+          state.rowsSnapshotReady = false;
+          state.rowsStatus = "unavailable";
+          publish(state);
+          ctx.log.warn("session statistics rows subscription ended", {
+            code: sanitizeErrorCode(error) ?? "unavailable",
+          });
+          syncTimer();
+        },
+      );
+    } catch (error) {
+      if (isCurrentState(state) && state.rowsSubscriptionId === subscriptionId) {
+        state.rowsSubscriptionId += 1;
+        state.rebuildId += 1;
+        state.pendingUpserts = null;
+        state.rowsSnapshotReady = false;
+        state.rowsStatus = "unavailable";
+        publish(state);
+        ctx.log.warn("session statistics rows subscription failed", {
+          code: sanitizeErrorCode(error) ?? "unavailable",
+        });
+        syncTimer();
+      }
+      return false;
+    }
+
+    if (ended || !isCurrentState(state) || state.rowsSubscriptionId !== subscriptionId) {
+      subscription.dispose();
+      return false;
+    }
+    state.rowsSubscription = subscription;
+    return true;
+  }
+
   function applyRowsEvent(state: SessionStats, event: SessionRowsEvent): void {
     if (!isCurrentState(state)) return;
-    state.lastRowsChangedAt = Date.now();
     if (event.kind === "reset") {
+      if (state.logEpoch === event.logEpoch && event.revision < state.revision) return;
+      if (state.logEpoch !== event.logEpoch) resetUsage(state);
       state.logEpoch = event.logEpoch;
       state.revision = event.revision;
       state.rows = new Map(event.rows.map((row) => [row.rowId, row]));
-      state.rowsSnapshotReady = true;
+      state.rowsSnapshotReady = false;
+      state.rowsStatus = "loading";
       publish(state);
       rebuildHistory(state);
       refreshTokenUsage(state);
@@ -339,21 +336,29 @@ export async function activate(ctx: ExtensionContext): Promise<void> {
       return;
     }
 
-    if (event.revision < state.revision) return;
+    if (state.logEpoch === event.logEpoch && event.revision < state.revision) return;
     if (state.logEpoch !== event.logEpoch) {
+      resetUsage(state);
+      state.rows = new Map();
       state.logEpoch = event.logEpoch;
       state.revision = event.revision;
       state.rowsSnapshotReady = false;
-      clearFooter(ctx, state.workbench.sessionId);
+      state.rowsStatus = "loading";
+      publish(state);
       rebuildHistory(state);
+      if (event.kind === "rows") {
+        for (const row of event.upserted) state.pendingUpserts?.set(row.rowId, row);
+      }
       refreshTokenUsage(state);
       refreshContext(state);
+      syncTimer();
       return;
     }
     state.revision = event.revision;
     if (event.kind === "stale") {
       state.rowsSnapshotReady = false;
-      clearFooter(ctx, state.workbench.sessionId);
+      state.rowsStatus = "loading";
+      publish(state);
       rebuildHistory(state);
       refreshTokenUsage(state);
       refreshContext(state);
@@ -361,20 +366,54 @@ export async function activate(ctx: ExtensionContext): Promise<void> {
       return;
     }
 
+    const usageChanged = event.upserted.some((row) => {
+      if (row.kind !== "turnHeader") return false;
+      const previous = state.rows.get(row.rowId);
+      return previous?.kind !== "turnHeader" || previous.state !== row.state || previous.outputTokens !== row.outputTokens;
+    });
     for (const row of event.upserted) {
       state.rows.set(row.rowId, row);
       state.pendingUpserts?.set(row.rowId, row);
+    }
+    const latest = latestTurnHeaders(state.rows.values()).at(-1);
+    if (state.metricsTurnId && state.metricsTurnId !== latest?.turnId) {
+      state.streamingTps = null;
+      state.lastAccurateTps = null;
+      state.lastGeneration = null;
+      state.metricsTurnId = null;
+    }
+    if (usageChanged) {
+      refreshTokenUsage(state);
+      refreshContext(state);
     }
     publish(state);
     syncTimer();
   }
 
-  function disposeSession(sessionId: string, state: SessionStats): void {
-    state.rebuildId += 1;
+  function resetUsage(state: SessionStats): void {
     state.tokenRequestId += 1;
     state.contextRequestId += 1;
-    state.rowsSubscription?.dispose();
+    state.tokenRefreshing = false;
+    state.tokenRefreshQueued = false;
+    state.tokenUsage = null;
+    state.contextUsage = null;
+    state.metricsTurnId = null;
+    state.lastGeneration = null;
+    state.streamingTps = null;
+    state.lastAccurateTps = null;
+  }
+
+  function disposeSession(sessionId: string, state: SessionStats): void {
+    state.rebuildId += 1;
+    state.rowsSubscriptionId += 1;
+    state.tokenRequestId += 1;
+    state.contextRequestId += 1;
+    state.pendingUpserts = null;
+    const subscription = state.rowsSubscription;
+    state.rowsSubscription = null;
+    subscription?.dispose();
     clearFooter(ctx, sessionId);
+    for (const view of views) if (view.sessionId === sessionId) view.notify(STATE_URI);
   }
 
   function applyWorkbenchReport(workbenchSessions: readonly WorkbenchSession[]): void {
@@ -407,41 +446,84 @@ export async function activate(ctx: ExtensionContext): Promise<void> {
         logEpoch: null,
         revision: -1,
         rebuildId: 0,
+        rowsSubscriptionId: 0,
         tokenRequestId: 0,
         contextRequestId: 0,
         tokenUsage: null,
         contextUsage: null,
         rowsSnapshotReady: false,
-        lastRowsChangedAt: Date.now(),
+        rowsStatus: "loading",
         lastAccurateTps: null,
         streamingTps: null,
         rowsSubscription: null,
+        metricsTurnId: null,
+        lastGeneration: null,
+        tokenRefreshing: false,
+        tokenRefreshQueued: false,
       };
       sessions.set(session.sessionId, state);
-      state.rowsSubscription = ctx.sessions.onDidChangeRows(
-        { sessionId: session.sessionId },
-        (event) => applyRowsEvent(state, event),
-        (error) => {
-          if (!isCurrentState(state)) return;
-          state.rowsSnapshotReady = false;
-          clearFooter(ctx, session.sessionId);
-          ctx.log.warn("session statistics rows subscription ended", {
-            code: sanitizeErrorCode(error) ?? "unavailable",
-          });
-          syncTimer();
-        },
-      );
+      publish(state);
+      subscribeRows(state);
     }
     syncTimer();
   }
 
+  function refresh(state: SessionStats): void {
+    if (!state.rowsSubscription) {
+      state.rowsStatus = "loading";
+      state.rowsSnapshotReady = false;
+      publish(state);
+      subscribeRows(state);
+    }
+    if (!state.rowsSnapshotReady && state.logEpoch) rebuildHistory(state);
+    refreshTokenUsage(state);
+    refreshContext(state);
+  }
+
+  function snapshot(sessionId: string) {
+    const state = sessions.get(sessionId);
+    return statisticsSnapshot(state, sessionId,
+      !state ? "closed" : state.rowsSnapshotReady ? "ready" : state.rowsStatus, locale);
+  }
+
   disposables.push(
-    ctx.commands.register("refresh", (call) => {
+    ctx.views.register("statistics", {
+      entry: "./dist/view.html",
+      onDidOpen(view) {
+        views.add(view);
+        view.onDidClose(() => views.delete(view));
+      },
+      tools: {
+        snapshot: {
+          description: "Read statistics for the session bound to this view",
+          inputSchema: { type: "object", properties: {}, additionalProperties: false },
+          run: (_input, { view }) => snapshot(view.sessionId ?? ""),
+        },
+        refresh: {
+          description: "Refresh statistics for this session",
+          inputSchema: { type: "object", properties: {}, additionalProperties: false },
+          run: (_input, { view }) => {
+            const state = view.sessionId ? sessions.get(view.sessionId) : undefined;
+            if (state) refresh(state);
+            return snapshot(view.sessionId ?? "");
+          },
+        },
+      },
+      resources: {
+        [STATE_URI]: { mimeType: "application/json", read: ({ view }) => JSON.stringify(snapshot(view.sessionId ?? "")) },
+      },
+    }),
+    ctx.commands.register("open-statistics", async (call) => {
       if (call.scope.kind !== "session") return;
       const state = sessions.get(call.scope.sessionId);
       if (!state) return;
-      refreshTokenUsage(state);
-      refreshContext(state);
+      if (!state.rowsSnapshotReady) refresh(state);
+      await ctx.views.open("statistics", { sessionId: call.scope.sessionId });
+    }),
+    ctx.commands.register("refresh", (call) => {
+      if (call.scope.kind !== "session") return;
+      const state = sessions.get(call.scope.sessionId);
+      if (state) refresh(state);
     }),
     ctx.workbench.onDidChange(({ sessions: next }) => {
       workbenchEventCount += 1;
@@ -453,13 +535,17 @@ export async function activate(ctx: ExtensionContext): Promise<void> {
     }),
     ctx.models.onDidGenerate((metrics: GenerationMetrics) => {
       const state = sessions.get(metrics.sessionId);
-      if (!state) return;
+      if (!state || !isCurrentState(state)) return;
+      if (!Number.isFinite(metrics.outputTokensPerSecond) || metrics.outputTokensPerSecond < 0) return;
+      state.metricsTurnId = latestTurnHeaders(state.rows.values()).at(-1)?.turnId ?? null;
       if (metrics.phase === "streaming") {
         state.streamingTps = metrics.outputTokensPerSecond;
       } else {
         state.streamingTps = null;
         state.lastAccurateTps = metrics.outputTokensPerSecond;
+        state.lastGeneration = metrics;
         refreshTokenUsage(state);
+        refreshContext(state);
       }
       publish(state);
     }),
@@ -489,6 +575,7 @@ export async function activate(ctx: ExtensionContext): Promise<void> {
     if (!alive) return;
     for (const [sessionId, state] of sessions) disposeSession(sessionId, state);
     sessions.clear();
+    views.clear();
     stopTimer();
     for (const disposable of disposables) disposable.dispose();
     alive = false;

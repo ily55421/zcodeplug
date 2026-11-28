@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>Session usage</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: var(--color-text-primary, #22334d);
+        --muted: var(--color-text-secondary, #5c6d85);
+        --panel: var(--color-background-primary, #f8faff);
+        --surface: var(--color-background-secondary, #edf2fa);
+        --line: var(--color-border-primary, #d7e0ee);
+        --accent: #3869c9;
+        --warning: #966015;
+        --error: #b43243;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --ink: var(--color-text-primary, #e4ecfb);
+        --muted: var(--color-text-secondary, #9aaac4);
+        --panel: var(--color-background-primary, #101c30);
+        --surface: var(--color-background-secondary, #192a44);
+        --line: var(--color-border-primary, #2a3b56);
+        --accent: #88afff;
+        --warning: #ebc079;
+        --error: #ffa2ab;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]):not([data-theme="dark"]) {
+          color-scheme: dark;
+          --ink: #e4ecfb;
+          --muted: #9aaac4;
+          --panel: #101c30;
+          --surface: #192a44;
+          --line: #2a3b56;
+          --accent: #88afff;
+          --warning: #ebc079;
+          --error: #ffa2ab;
+        }
+      }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      body {
+        margin: 0;
+        padding: 6px;
+        color: var(--ink);
+        background: var(--panel);
+        font: 13px/1.5 var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+      }
+      .usage {
+        width: 100%;
+        max-width: 400px;
+        margin-inline: auto;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--panel);
+      }
+      summary {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 35px;
+        padding: 8px 12px;
+        list-style: none;
+        cursor: pointer;
+      }
+      summary::-webkit-details-marker { display: none; }
+      summary:hover, button:hover:not(:disabled) { background: var(--surface); }
+      summary:focus-visible, button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -3px;
+        border-radius: 6px;
+      }
+      .headline {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .percent, .row-value { font-variant-numeric: tabular-nums; }
+      .percent {
+        flex: none;
+        color: var(--accent);
+        font-size: 13px;
+        font-weight: 650;
+      }
+      .chevron {
+        width: 6px;
+        height: 6px;
+        margin-inline: 3px 1px;
+        flex: none;
+        border-right: 1px solid var(--muted);
+        border-bottom: 1px solid var(--muted);
+        transform: rotate(45deg) translateY(-2px);
+      }
+      details[open] .chevron { transform: rotate(225deg) translate(-1px, -1px); }
+      .body { padding: 0 12px; }
+      .context {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        margin: 2px 0 6px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .context-value { text-align: end; font-variant-numeric: tabular-nums; }
+      .track {
+        height: 3px;
+        overflow: hidden;
+        border-radius: 3px;
+        background: var(--surface);
+      }
+      .fill { height: 100%; width: 0; border-radius: inherit; background: var(--accent); }
+      .track[data-unknown="true"] { opacity: .45; }
+      .group { margin: 15px 0; }
+      .group + .group { padding-top: 12px; border-top: 1px solid var(--line); }
+      dl { margin: 0; }
+      .row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+        align-items: baseline;
+        gap: 12px;
+        margin: 7px 0;
+      }
+      dt { color: var(--muted); }
+      dt, dd { min-width: 0; overflow-wrap: anywhere; }
+      dd { margin: 0; text-align: end; }
+      .row-value { font-weight: 550; white-space: pre-wrap; }
+      .detail {
+        display: block;
+        margin-top: 1px;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
+        white-space: pre-wrap;
+      }
+      .notes { margin: 12px 0; padding: 0; list-style: none; }
+      .notes li { margin-top: 5px; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; white-space: pre-wrap; }
+      footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 0;
+        border-top: 1px solid var(--line);
+      }
+      .status { color: var(--muted); font-size: 10px; }
+      button {
+        flex: none;
+        padding: 3px 8px;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        color: var(--ink);
+        background: var(--surface);
+        font: inherit;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      button:disabled { opacity: .55; cursor: default; }
+      .notice {
+        margin: 0;
+        padding: 7px 12px;
+        border-top: 1px solid var(--line);
+        color: var(--warning);
+        font-size: 11px;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+      .notice[data-error="true"] { color: var(--error); }
+      @media (max-width: 300px) {
+        body { padding: 3px; }
+        summary { padding-inline: 9px; gap: 6px; }
+        .body { padding-inline: 9px; }
+        .row { gap: 8px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="usage" id="usage" aria-label="Session usage" aria-busy="true">
+      <details id="details" open>
+        <summary id="toggle" aria-controls="usage-details">
+          <span id="headline" class="headline">Loading session usage…</span>
+          <span id="remaining" class="percent">—</span>
+          <span class="chevron" aria-hidden="true"></span>
+        </summary>
+        <div id="usage-details" class="body">
+          <div class="context">
+            <span id="context-label">Context used</span>
+            <span id="context-value" class="context-value">—</span>
+          </div>
+          <div id="context-track" class="track" role="progressbar" aria-label="Context used" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Unavailable" data-unknown="true">
+            <div id="context-fill" class="fill"></div>
+          </div>
+          <div id="sections"></div>
+          <ul id="notes" class="notes" hidden></ul>
+          <footer>
+            <span id="status" class="status">Loading…</span>
+            <button id="refresh" type="button" disabled>Refresh</button>
+          </footer>
+        </div>
+      </details>
+      <p id="notice" class="notice" role="status" aria-live="polite" aria-atomic="true">Loading session usage…</p>
+    </main>
+    <script>
+      "use strict";
+      const host = window.zcode;
+      const byId = (id) => document.getElementById(id);
+      let locale = navigator.language || "en-US";
+      let latest = null;
+      let stateUri = null;
+      let connected = false;
+      let starting = false;
+      let manualRefresh = false;
+      let snapshotFlight = null;
+      let dirty = false;
+      let fault = "";
+      let refreshFault = "";
+      let hasMetrics = false;
+      const copiedVariables = new Set();
+      const t = (zh, en) => locale.toLowerCase().startsWith("zh") ? zh : en;
+      const percent = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
+      const clamp = (value) => Math.min(100, Math.max(0, value));
+      function percentText(value) {
+        if (value === null) return "—";
+        return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value) + "%";
+      }
+      function applyHostStyles() {
+        const variables = host.hostContext?.styles?.variables ?? {};
+        for (const name of copiedVariables) {
+          if (!(name in variables)) {
+            document.documentElement.style.removeProperty(name);
+            copiedVariables.delete(name);
+          }
+        }
+        for (const [name, value] of Object.entries(variables)) {
+          if (name.startsWith("--") && typeof value === "string") {
+            document.documentElement.style.setProperty(name, value);
+            copiedVariables.add(name);
+          }
+        }
+        if (host.theme === "dark" || host.theme === "light") {
+          document.documentElement.dataset.theme = host.theme;
+        }
+      }
+      function setLocale(value) {
+        if (typeof value === "string" && value) {
+          try {
+            locale = Intl.getCanonicalLocales(value)[0] || locale;
+          } catch { /* Keep the previous valid language. */ }
+        }
+        document.documentElement.lang = locale;
+      }
+      function updateChrome() {
+        const status = latest?.status ?? (fault || !host ? "unavailable" : "loading");
+        const labels = {
+          ready: t("实时会话统计", "Live session usage"),
+          loading: t("统计加载中…", "Loading usage…"),
+          unavailable: t("统计暂不可用", "Usage unavailable"),
+          closed: t("会话已离开当前界面", "Session is no longer visible"),
+        };
+        const error = refreshFault || fault;
+        const stale = hasMetrics && (Boolean(error) || status !== "ready");
+        byId("usage").setAttribute("aria-label", t("会话用量", "Session usage"));
+        byId("usage").setAttribute("aria-busy", String(starting || manualRefresh || Boolean(snapshotFlight) || status === "loading"));
+        document.title = t("会话用量", "Session usage");
+        byId("context-label").textContent = t("上下文已用", "Context used");
+        byId("context-track").setAttribute("aria-label", t("上下文已用", "Context used"));
+        byId("toggle").title = t("展开或收起会话用量明细", "Expand or collapse session usage details");
+        byId("remaining").setAttribute("aria-label", t("剩余比例：", "Remaining: ") + byId("remaining").textContent);
+        byId("refresh").textContent = manualRefresh ? t("刷新中…", "Refreshing…") : t("刷新", "Refresh");
+        byId("refresh").disabled = !host || starting || manualRefresh || status === "closed";
+        byId("status").textContent = error ? t("更新失败", "Update failed") : labels[status];
+        let message = "";
+        if (!host) {
+          message = t("请在 ZCode 中打开此会话用量面板；独立页面无法读取会话数据。", "Open this session usage panel in ZCode. A standalone page cannot access session data.");
+        } else if (error) {
+          message = t("更新失败：", "Update failed: ") + error;
+        } else if (status !== "ready") {
+          message = labels[status];
+        }
+        if (stale) message += t(" · 显示的是上次读取的数据，可能已过时。", " · Showing the last received data; it may be out of date.");
+        byId("notice").textContent = message;
+        byId("notice").hidden = !message;
+        byId("notice").dataset.error = String(Boolean(error));
+        if (!latest) byId("headline").textContent = labels[status];
+      }
+      function validateSnapshot(data) {
+        if (!data || typeof data !== "object" ||
+            !["ready", "loading", "unavailable", "closed"].includes(data.status) ||
+            typeof data.headline !== "string" || typeof data.locale !== "string" ||
+            typeof data.stateUri !== "string" || typeof data.sessionId !== "string" ||
+            ![data.remainingPercent, data.contextPercent].every((value) => value === null || percent(value) !== null) ||
+            !Array.isArray(data.sections) || !Array.isArray(data.notes) ||
+            !data.notes.every((note) => typeof note === "string") ||
+            !data.sections.every((section) => section && typeof section.id === "string" && Array.isArray(section.rows) &&
+              section.rows.every((row) => row && typeof row.label === "string" && typeof row.value === "string" &&
+                (row.detail === undefined || typeof row.detail === "string")))) {
+          throw new Error(t("宿主返回的统计数据格式无效", "The host returned an invalid usage snapshot"));
+        }
+        if (stateUri && data.stateUri !== stateUri) {
+          throw new Error(t("统计资源与当前面板不匹配", "The usage resource does not match this panel"));
+        }
+        if (latest?.sessionId && data.sessionId !== latest.sessionId) {
+          throw new Error(t("统计数据不属于当前绑定的会话", "The snapshot does not belong to the bound session"));
+        }
+        return data;
+      }
+      function render(data) {
+        latest = data;
+        setLocale(data.locale);
+        byId("headline").textContent = data.headline || t("会话用量", "Session usage");
+        byId("remaining").textContent = percentText(percent(data.remainingPercent));
+        const context = percent(data.contextPercent);
+        const track = byId("context-track");
+        byId("context-value").textContent = percentText(context);
+        byId("context-fill").style.width = (context === null ? 0 : clamp(context)) + "%";
+        track.dataset.unknown = String(context === null);
+        track.setAttribute("aria-valuetext", context === null ? t("不可用", "Unavailable") : percentText(context));
+        if (context === null) track.removeAttribute("aria-valuenow");
+        else track.setAttribute("aria-valuenow", String(clamp(context)));
+        byId("sections").replaceChildren(...data.sections.filter((section) => section.rows.length).map((section) => {
+          const group = document.createElement("dl");
+          group.className = "group";
+          group.dataset.section = section.id;
+          for (const row of section.rows) {
+            const entry = document.createElement("div");
+            entry.className = "row";
+            const label = document.createElement("dt");
+            label.textContent = row.label;
+            const value = document.createElement("dd");
+            const main = document.createElement("span");
+            main.className = "row-value";
+            main.textContent = row.value;
+            value.append(main);
+            if (row.detail) {
+              const detail = document.createElement("span");
+              detail.className = "detail";
+              detail.textContent = row.detail;
+              value.append(detail);
+            }
+            entry.append(label, value);
+            group.append(entry);
+          }
+          return group;
+        }));
+        byId("notes").replaceChildren(...data.notes.map((text) => {
+          const note = document.createElement("li");
+          note.textContent = text;
+          return note;
+        }));
+        byId("notes").hidden = data.notes.length === 0;
+        hasMetrics = data.sections.some((section) => section.rows.length > 0) || data.remainingPercent !== null || context !== null;
+        updateChrome();
+      }
+      function toolResult(result) {
+        if (!result || result.isError) {
+          const text = result?.content?.filter((part) => part.type === "text" && typeof part.text === "string")
+            .map((part) => part.text).join("\n");
+          throw new Error(text || t("宿主工具调用失败", "The host tool call failed"));
+        }
+        return result;
+      }
+      function errorText(error) {
+        return error instanceof Error && error.message ? error.message : t("无法连接宿主", "Unable to reach the host");
+      }
+      // Keep exactly one snapshot in flight and coalesce notifications into a trailing read.
+      function refreshSnapshot() {
+        dirty = true;
+        if (snapshotFlight) return snapshotFlight;
+        snapshotFlight = (async () => {
+          while (dirty) {
+            dirty = false;
+            try {
+              const result = toolResult(await host.callTool("snapshot", {}));
+              const data = validateSnapshot(result.structuredContent);
+              fault = "";
+              render(data);
+            } catch (error) {
+              fault = errorText(error);
+              updateChrome();
+            }
+          }
+        })().finally(() => {
+          snapshotFlight = null;
+          updateChrome();
+        });
+        updateChrome();
+        return snapshotFlight;
+      }
+      async function connect() {
+        if (starting) return;
+        starting = true;
+        fault = "";
+        updateChrome();
+        try {
+          await host.ready();
+          applyHostStyles();
+          const { resources } = await host.listResources();
+          const uri = resources.find((resource) => typeof resource.uri === "string" && resource.uri.endsWith("/state"))?.uri;
+          if (!uri) throw new Error(t("找不到当前会话的统计资源", "The session usage resource was not found"));
+          stateUri = uri;
+          await host.subscribeResource(stateUri);
+          connected = true;
+          await refreshSnapshot();
+        } catch (error) {
+          fault = errorText(error);
+        } finally {
+          starting = false;
+          updateChrome();
+        }
+      }
+      byId("refresh").addEventListener("click", async () => {
+        if (manualRefresh || starting || !host) return;
+        manualRefresh = true;
+        refreshFault = "";
+        updateChrome();
+        try {
+          if (!connected) await connect();
+          if (!connected) return;
+          toolResult(await host.callTool("refresh", {}));
+          await refreshSnapshot();
+        } catch (error) {
+          refreshFault = errorText(error);
+        } finally {
+          manualRefresh = false;
+          updateChrome();
+        }
+      });
+      setLocale(locale);
+      updateChrome();
+      if (host) {
+        try {
+          host.subscribe(applyHostStyles);
+          host.onResourceUpdated((uri) => {
+            if (uri === stateUri) void refreshSnapshot();
+          });
+          void connect();
+        } catch (error) {
+          fault = errorText(error);
+          updateChrome();
+        }
+      }
+    </script>
+  </body>
+</html>
