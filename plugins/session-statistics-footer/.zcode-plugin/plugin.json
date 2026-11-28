@@ -1,0 +1,29 @@
+{
+  "name": "session-statistics-footer",
+  "version": "0.1.0",
+  "description": "Show turns, steps, Token usage, generation speed, tool calls, elapsed time and context usage in the conversation footer.",
+  "extension": {
+    "engines": { "zcode": "^1.5.0" },
+    "main": "./dist/extension.js",
+    "activationEvents": ["onAvailable"],
+    "grants": ["sessions.read"],
+    "protocols": { "sessions": 1, "rows": 4 },
+    "contributes": {
+      "commands": [
+        {
+          "id": "refresh",
+          "title": { "zh-CN": "刷新会话统计", "en-US": "Refresh session statistics" }
+        }
+      ]
+    }
+  },
+  "slots": {
+    "conversation.footer": [
+      {
+        "id": "session-statistics",
+        "title": { "zh-CN": "会话统计", "en-US": "Session statistics" },
+        "target": { "command": "refresh" }
+      }
+    ]
+  }
+}

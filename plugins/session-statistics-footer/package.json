@@ -1,0 +1,20 @@
+{
+  "name": "session-statistics-footer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Session statistics footer for local ZCode conversations.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "validate": "node build.mjs --check"
+  },
+  "devDependencies": {
+    "@zcode-dev/plugin-api": "1.5.0",
+    "typescript": "6.0.2"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

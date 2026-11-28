@@ -38,6 +38,25 @@
         "engines": { "zcode": "^1.5.0" },
         "grants": ["sessions.write"]
       }
+    },
+    {
+      "name": "session-statistics-footer",
+      "source": "./session-statistics-footer",
+      "version": "0.1.0",
+      "description": "Show session Token usage, turns, tool calls, elapsed time, generation speed and context usage.",
+      "displayName": "Session Statistics Footer",
+      "displayName_i18n": { "zh-CN": "会话统计底栏", "en-US": "Session Statistics Footer" },
+      "description_i18n": {
+        "zh-CN": "在对话底部显示轮次、步数、Token、生成速度、工具调用、耗时和上下文占用。",
+        "en-US": "Show turns, steps, Token usage, generation speed, tool calls, elapsed time and context usage below the conversation."
+      },
+      "category": "developer-tools",
+      "keywords": ["session", "statistics", "tokens", "context", "footer"],
+      "componentTypes": ["extension"],
+      "extensionSummary": {
+        "engines": { "zcode": "^1.5.0" },
+        "grants": ["sessions.read"]
+      }
     }
   ]
 }

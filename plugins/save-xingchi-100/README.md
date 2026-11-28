@@ -54,11 +54,27 @@ node plugins/save-xingchi-100/build.mjs --check
 
 ## 验证
 
+源码 API 根目录配置：
+
+- Windows 源码路径：`D:\code\ai\ZCode`
+- 环境变量：`ZCODE_SOURCE_ROOT`
+- Git Bash / POSIX 写法：`D:/code/ai/ZCode`
+
+Git Bash：
+
 ```sh
 node plugins/save-xingchi-100/build.mjs
 node plugins/save-xingchi-100/build.mjs --check
-ZCODE_SOURCE_ROOT="D:/path/to/ZCode" npm --prefix plugins/save-xingchi-100 run typecheck
-ZCODE_SOURCE_ROOT="D:/path/to/ZCode" npm --prefix plugins/save-xingchi-100 test
+ZCODE_SOURCE_ROOT="D:/code/ai/ZCode" npm --prefix plugins/save-xingchi-100 run typecheck
+ZCODE_SOURCE_ROOT="D:/code/ai/ZCode" npm --prefix plugins/save-xingchi-100 test
+```
+
+Windows PowerShell：
+
+```powershell
+$env:ZCODE_SOURCE_ROOT = 'D:\code\ai\ZCode'
+npm --prefix plugins/save-xingchi-100 run typecheck
+npm --prefix plugins/save-xingchi-100 test
 ```
 
 构建使用 Node 24 内建的 TypeScript 类型剥离，无运行时 npm 依赖。类型检查与页面 smoke 需要 `ZCODE_SOURCE_ROOT` 指向含 `packages/plugin-api`、`packages/shared` 和 `node_modules/jsdom` 的 ZCode 源码检出；不提供本地伪造 API 类型。运行时验收使用 mock Responses / Chat Completions 的低阈值连续执行两轮“主模型 → 摘要模型 → 主模型”。真实供应商调用和桌面宿主行为需要在 ZCode Desktop 中另行验证，不能由本地 fake `ctx` 测试替代。

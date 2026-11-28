@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "strict": true,
+    "declaration": false,
+    "declarationMap": false,
+    "noEmit": true,
+    "lib": ["es2024", "dom"],
+    "types": [],
+    "paths": {
+      "@zcode-dev/plugin-api": ["../../packages/plugin-api/src/contract.ts"],
+      "@zcode-dev/plugin-api/sessions": ["../../packages/plugin-api/src/sessions.ts"],
+      "@zcode-dev/plugin-api/protocol-v4": ["../../packages/plugin-api/src/protocol-v4.ts"]
+    }
+  },
+  "include": ["src/extension.ts"],
+  "references": [{ "path": "../../packages/shared" }]
+}
