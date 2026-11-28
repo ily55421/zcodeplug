@@ -1,0 +1,75 @@
+{
+  "name": "hello-notes",
+  "version": "0.1.0",
+  "description": "Demo plugin: quick notes through a skill, a slash command, an MCP server, a SessionStart hook and an extension with slots and a view.",
+  "author": { "name": "ZCode plugin demo" },
+  "license": "Apache-2.0",
+  "skills": "./skills",
+  "commands": "./commands",
+  "mcpServers": {
+    "hello-notes": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${ZCODE_PLUGIN_ROOT}/mcp/server.mjs"],
+      "cwd": "${ZCODE_PROJECT_DIR}",
+      "env": {
+        "HELLO_NOTES_DATA": "${ZCODE_PLUGIN_DATA}",
+        "HELLO_NOTES_MAX": "${user_config.maxNotes}"
+      }
+    }
+  },
+  "userConfig": {
+    "maxNotes": {
+      "type": "number",
+      "default": 200,
+      "title": "笔记上限 / Note limit",
+      "description": "最多保存多少条笔记。Maximum number of saved notes."
+    },
+    "showStatus": {
+      "type": "boolean",
+      "default": true,
+      "title": "输入框显示笔记数 / Show note count",
+      "description": "在输入框工具栏显示笔记数量。Show the note count in the composer toolbar."
+    }
+  },
+  "extension": {
+    "engines": { "zcode": "^1.4.0" },
+    "main": "./dist/extension.js",
+    "activationEvents": ["onAvailable"],
+    "contributes": {
+      "commands": [
+        { "id": "open-notes", "title": { "zh-CN": "打开笔记", "en-US": "Open notes" } },
+        { "id": "search-notes", "title": { "zh-CN": "笔记", "en-US": "Notes" } }
+      ],
+      "views": [
+        {
+          "id": "notes",
+          "title": { "zh-CN": "笔记", "en-US": "Notes" },
+          "icon": "file-text",
+          "scope": "app"
+        }
+      ]
+    }
+  },
+  "slots": {
+    "composer.status": [
+      { "id": "notes-count", "icon": "file-text", "target": { "command": "open-notes" } }
+    ],
+    "sidePane.launcher": [{ "id": "open-notes-view", "target": { "view": "notes" } }],
+    "nav.primary": [
+      {
+        "id": "nav-notes",
+        "title": { "zh-CN": "笔记", "en-US": "Notes" },
+        "icon": "file-text",
+        "target": { "view": "notes" }
+      }
+    ],
+    "composer.mention": [
+      {
+        "id": "mention-notes",
+        "title": { "zh-CN": "笔记", "en-US": "Notes" },
+        "target": { "command": "search-notes" }
+      }
+    ]
+  }
+}

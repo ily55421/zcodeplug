@@ -1,0 +1,24 @@
+{
+  "name": "dev-test5-plugin-demo",
+  "plugins": [
+    {
+      "name": "hello-notes",
+      "source": "./hello-notes",
+      "version": "0.1.0",
+      "description": "Demo plugin: quick notes through a skill, a slash command, an MCP server, a SessionStart hook and an extension with slots and a view.",
+      "displayName": "Hello Notes",
+      "displayName_i18n": { "zh-CN": "Hello Notes · 快速笔记", "en-US": "Hello Notes" },
+      "description_i18n": {
+        "zh-CN": "ZCode 插件开发示例：技能、斜杠命令、MCP 服务、SessionStart Hook 与扩展（插槽和视图）共用一份笔记数据。",
+        "en-US": "ZCode plugin demo: a skill, a slash command, an MCP server, a SessionStart hook and an extension with slots and a view share one notes store."
+      },
+      "category": "developer-tools",
+      "keywords": ["demo", "notes", "extension", "mcp", "hooks"],
+      "componentTypes": ["extension"],
+      "extensionSummary": {
+        "engines": { "zcode": "^1.4.0" },
+        "grants": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  // 类型检查：@zcode-dev/plugin-api 还没有发布到 npm，这里按 ZCode 仓库源码检查，
+  // 写法与仓库内 plugins/save-xingchi-100 相同。ZCode 检出在别处时，改这里三处相对路径和 package.json 的 typecheck 脚本。
+  // 类型包发布后改为 devDependencies 写精确版本（如 "1.4.0"），删掉 paths 与 references。
+  "extends": "../../../../ai/ZCode/tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "strict": true,
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "lib": ["es2024", "dom"],
+    "types": [],
+    "paths": {
+      "@zcode-dev/plugin-api": ["../../../../ai/ZCode/packages/plugin-api/src/contract.ts"]
+    }
+  },
+  "include": ["src/extension.ts", "lib/notes-store.d.mts"],
+  "references": [{ "path": "../../../../ai/ZCode/packages/shared" }]
+}
